@@ -1,0 +1,233 @@
+const CONFIG_KEY = 'verdure.githubConfig'
+const CACHE_KEY = 'verdure.wordsCache'
+const DEFAULT_BRANCH = 'main'
+const DEFAULT_PATH = 'verdure/lexicon.json'
+
+function encodePath(path) {
+  return path
+    .split('/')
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join('/')
+}
+
+function encodeBase64(text) {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i])
+  }
+  return btoa(binary)
+}
+
+function decodeBase64(base64) {
+  const clean = base64.replace(/\s/g, '')
+  const binary = atob(clean)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return new TextDecoder().decode(bytes)
+}
+
+function getHeaders(token) {
+  return {
+    Accept: 'application/vnd.github+json',
+    Authorization: `Bearer ${token}`,
+    'X-GitHub-Api-Version': '2022-11-28',
+  }
+}
+
+function parseErrorMessage(response, data) {
+  if (response.status === 401) return 'Invalid GitHub token.'
+  if (response.status === 403) return 'Token lacks permission for this repo.'
+  if (data && typeof data.message === 'string') return data.message
+  return `GitHub request failed (${response.status}).`
+}
+
+export function normalizeConfig(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      repo: '',
+      branch: DEFAULT_BRANCH,
+      path: DEFAULT_PATH,
+      token: '',
+    }
+  }
+
+  return {
+    repo: typeof raw.repo === 'string' ? raw.repo.trim().replace(/^\/+|\/+$/g, '') : '',
+    branch: typeof raw.branch === 'string' && raw.branch.trim() ? raw.branch.trim() : DEFAULT_BRANCH,
+    path: typeof raw.path === 'string' && raw.path.trim() ? raw.path.trim().replace(/^\/+/, '') : DEFAULT_PATH,
+    token: typeof raw.token === 'string' ? raw.token.trim() : '',
+  }
+}
+
+export function isConfigComplete(config) {
+  return Boolean(config && config.repo.includes('/') && config.token && config.path)
+}
+
+export function loadConfig() {
+  try {
+    const raw = localStorage.getItem(CONFIG_KEY)
+    return normalizeConfig(raw ? JSON.parse(raw) : null)
+  } catch {
+    return normalizeConfig(null)
+  }
+}
+
+export function saveConfig(config) {
+  const normalized = normalizeConfig(config)
+  localStorage.setItem(CONFIG_KEY, JSON.stringify(normalized))
+  return normalized
+}
+
+export function clearConfig() {
+  localStorage.removeItem(CONFIG_KEY)
+}
+
+export function loadCachedWords() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+export function saveCachedWords(words) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(words))
+  } catch {
+    return
+  }
+}
+
+export async function fetchLexicon(config) {
+  const { repo, branch, path, token } = normalizeConfig(config)
+  const url = `https://api.github.com/repos/${repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: getHeaders(token),
+    cache: 'no-store',
+  })
+
+  if (response.status === 404) {
+    const repoResponse = await fetch(`https://api.github.com/repos/${repo}`, {
+      method: 'GET',
+      headers: getHeaders(token),
+      cache: 'no-store',
+    })
+    const repoData = await repoResponse.json().catch(() => null)
+    if (repoResponse.status === 404) {
+      throw new Error('Repo not found or token lacks access.')
+    }
+    if (!repoResponse.ok) {
+      throw new Error(parseErrorMessage(repoResponse, repoData))
+    }
+
+    const branchResponse = await fetch(
+      `https://api.github.com/repos/${repo}/branches/${encodeURIComponent(branch)}`,
+      {
+        method: 'GET',
+        headers: getHeaders(token),
+        cache: 'no-store',
+      },
+    )
+    if (branchResponse.status === 404) {
+      const listResponse = await fetch(
+        `https://api.github.com/repos/${repo}/branches?per_page=1`,
+        {
+          method: 'GET',
+          headers: getHeaders(token),
+          cache: 'no-store',
+        },
+      )
+      const listData = await listResponse.json().catch(() => null)
+      const isEmptyRepo =
+        listResponse.ok && Array.isArray(listData) && listData.length === 0
+      if (!isEmptyRepo) {
+        throw new Error(`Branch “${branch}” not found.`)
+      }
+    }
+
+    return { words: [], sha: null, notFound: true }
+  }
+
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(parseErrorMessage(response, data))
+  }
+
+  if (!data || typeof data.content !== 'string') {
+    throw new Error('Unexpected response from GitHub.')
+  }
+
+  let parsed
+  try {
+    parsed = JSON.parse(decodeBase64(data.content))
+  } catch {
+    throw new Error(`${path} does not contain valid JSON.`)
+  }
+
+  if (!Array.isArray(parsed)) {
+    throw new Error(`${path} must contain a JSON array of words.`)
+  }
+
+  return { words: parsed, sha: data.sha, notFound: false }
+}
+
+async function putLexicon(config, words, sha, commitMessage) {
+  const { repo, branch, path, token } = normalizeConfig(config)
+  const url = `https://api.github.com/repos/${repo}/contents/${encodePath(path)}`
+
+  const body = {
+    message: commitMessage,
+    content: encodeBase64(`${JSON.stringify(words, null, 2)}\n`),
+    branch,
+    ...(sha ? { sha } : {}),
+  }
+
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      ...getHeaders(token),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+
+  const data = await response.json().catch(() => null)
+  return { response, data }
+}
+
+export async function commitNewWord(config, entry, currentWords, currentSha) {
+  const message = `add: ${entry.word}`
+  const { response, data } = await putLexicon(config, currentWords, currentSha, message)
+
+  if (response.ok) {
+    return {
+      words: currentWords,
+      sha: data?.content?.sha ?? currentSha,
+    }
+  }
+
+  if (response.status === 409 || response.status === 422) {
+    const latest = await fetchLexicon(config)
+    const alreadyExists = latest.words.some((item) => item.id === entry.id)
+    const merged = alreadyExists ? latest.words : [entry, ...latest.words]
+    const retry = await putLexicon(config, merged, latest.sha, message)
+    if (!retry.response.ok) {
+      throw new Error(parseErrorMessage(retry.response, retry.data))
+    }
+    return {
+      words: merged,
+      sha: retry.data?.content?.sha ?? latest.sha,
+    }
+  }
+
+  throw new Error(parseErrorMessage(response, data))
+}
