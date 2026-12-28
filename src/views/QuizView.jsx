@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { LuCheck, LuX } from 'react-icons/lu'
+import { getEntrySenses } from '../data/words'
 
 function shuffle(items) {
   const copy = [...items]
@@ -10,16 +11,31 @@ function shuffle(items) {
   return copy
 }
 
+function pickMeaning(entry) {
+  const meanings = getEntrySenses(entry)
+    .map((sense) => sense.meaning)
+    .filter(Boolean)
+  if (meanings.length === 0) return ''
+  return meanings[Math.floor(Math.random() * meanings.length)]
+}
+
 function buildQuestions(words) {
-  return shuffle(words).map((target) => {
+  const withMeanings = words
+    .map((entry) => ({
+      entry,
+      meaning: pickMeaning(entry),
+    }))
+    .filter((item) => item.meaning)
+
+  return shuffle(withMeanings).map((target) => {
     const distractors = shuffle(
-      words.filter((entry) => entry.id !== target.id && entry.meaning),
+      withMeanings.filter((item) => item.entry.id !== target.entry.id),
     ).slice(0, 2)
 
     return {
-      entry: target,
+      entry: target.entry,
       options: shuffle([target, ...distractors]).map((option) => ({
-        id: option.id,
+        id: option.entry.id,
         meaning: option.meaning,
       })),
     }
@@ -50,7 +66,7 @@ function QuizView({ words, onReturnToLookup }) {
     setSelectedId(null)
   }
 
-  if (words.length === 0) {
+  if (questions.length === 0) {
     return (
       <section className="quiz" aria-label="Lexicon quiz">
         <div className="entry-card">

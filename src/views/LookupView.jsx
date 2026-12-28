@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import SearchBar from '../components/SearchBar'
 import WordEntry from '../components/WordEntry'
 import WordSidebar from '../components/WordSidebar'
-import { groupWordsByLetter, sortWordsAlphabetically } from '../data/words'
+import {
+  getEntrySenses,
+  groupWordsByLetter,
+  sortWordsAlphabetically,
+} from '../data/words'
 
 function getCambridgeUrl(word) {
   return `https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(word.trim().toLowerCase())}`
@@ -10,10 +14,13 @@ function getCambridgeUrl(word) {
 
 function LookupView({
   words,
+  userWordIds,
   selectedId,
   onSelectId,
   onNavigateToAdd,
   onEditWord,
+  onDeleteWord,
+  onDeleteSense,
 }) {
   const [query, setQuery] = useState('')
   const inputRef = useRef(null)
@@ -24,12 +31,12 @@ function LookupView({
     const filtered = !trimmedQuery
       ? words
       : words.filter((entry) => {
-        const needle = trimmedQuery.toLowerCase()
-        return (
-          entry.word.toLowerCase().includes(needle) ||
-          entry.meaning.toLowerCase().includes(needle)
-        )
-      })
+          const needle = trimmedQuery.toLowerCase()
+          if (entry.word.toLowerCase().includes(needle)) return true
+          return getEntrySenses(entry).some((sense) =>
+            sense.meaning.toLowerCase().includes(needle),
+          )
+        })
     return sortWordsAlphabetically(filtered)
   }, [trimmedQuery, words])
 
@@ -70,7 +77,18 @@ function LookupView({
             activeId={activeEntry?.id ?? null}
             onSelect={handleSelectEntry}
           />
-          {activeEntry && <WordEntry entry={activeEntry} onEdit={onEditWord} />}
+          {activeEntry && (
+            <WordEntry
+              entry={activeEntry}
+              onEdit={onEditWord}
+              onDelete={
+                userWordIds.has(activeEntry.id) ? onDeleteWord : undefined
+              }
+              onDeleteSense={
+                userWordIds.has(activeEntry.id) ? onDeleteSense : undefined
+              }
+            />
+          )}
         </div>
       ) : !trimmedQuery ? (
         <div className="empty-lexicon" role="status">

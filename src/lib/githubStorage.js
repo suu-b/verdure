@@ -334,3 +334,18 @@ export async function commitWordUpdate(config, entry, currentWords, currentSha) 
     },
   )
 }
+
+export async function commitWordDelete(
+  config,
+  entry,
+  currentWords,
+  currentSha,
+) {
+  return commitLexicon(
+    config,
+    currentWords,
+    currentSha,
+    `delete: ${entry.word}`,
+    (latestWords) => latestWords.filter((item) => item.id !== entry.id),
+  )
+}

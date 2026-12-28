@@ -1,13 +1,13 @@
 :root {
-  --light: #f8f7f2;
-  --mid-light: #e5e9e4;
-  --mid: #a6b2a8;
-  --mid-dark: #4f6456;
-  --dark: #1d3526;
+  --light: #121a15;
+  --mid-light: #212d25;
+  --mid: #536658;
+  --mid-dark: #a2b2a5;
+  --dark: #e8ede8;
 
   --serif: Garamond, 'Times New Roman', serif;
 
-  color-scheme: light dark;
+  color-scheme: dark;
   font-family: var(--serif);
   font-size: 16px;
   line-height: 1.5;
@@ -16,16 +16,6 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --light: #121a15;
-    --mid-light: #212d25;
-    --mid: #536658;
-    --mid-dark: #a2b2a5;
-    --dark: #e8ede8;
-  }
 }
 
 *,

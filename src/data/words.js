@@ -1,3 +1,31 @@
+function cleanSense(raw) {
+  const comments = typeof raw?.comments === 'string' ? raw.comments.trim() : ''
+  return {
+    figureOfSpeech:
+      typeof raw?.figureOfSpeech === 'string' ? raw.figureOfSpeech.trim() : '',
+    meaning: typeof raw?.meaning === 'string' ? raw.meaning.trim() : '',
+    usage: typeof raw?.usage === 'string' ? raw.usage.trim() : '',
+    source: typeof raw?.source === 'string' ? raw.source.trim() : '',
+    ...(comments ? { comments } : {}),
+  }
+}
+
+export function getEntrySenses(entry) {
+  if (!entry) return []
+  if (Array.isArray(entry.senses) && entry.senses.length > 0) {
+    return entry.senses.map(cleanSense)
+  }
+  return [cleanSense(entry)]
+}
+
+export function normalizeEntry(entry) {
+  return {
+    id: entry.id,
+    word: entry.word,
+    senses: getEntrySenses(entry),
+  }
+}
+
 export function sortWordsAlphabetically(words) {
   return [...words].sort((a, b) =>
     a.word.localeCompare(b.word, undefined, { sensitivity: 'base' }),
@@ -26,12 +54,12 @@ export function mergeLexicons(userWords, publicWords) {
 
   for (const entry of publicWords) {
     const key = entry.word?.trim().toLowerCase()
-    if (key) merged.set(key, entry)
+    if (key) merged.set(key, normalizeEntry(entry))
   }
 
   for (const entry of userWords) {
     const key = entry.word?.trim().toLowerCase()
-    if (key) merged.set(key, entry)
+    if (key) merged.set(key, normalizeEntry(entry))
   }
 
   return Array.from(merged.values())
