@@ -16,13 +16,15 @@ Verdure (_vûr′jər_) refers to the green-ness of foliage. There are two reaso
 
 ## Setup
 
-Verdure stores your words in `verdure/lexicon.json` inside a GitHub repo via the GitHub Contents API — no database or backend needed.
+Verdure includes a curated, growing default lexicon loaded from [`suu-b/shbhmt_archive`](https://github.com/suu-b/shbhmt_archive/blob/main/verdure/lexicon.json) — toggle it on or off anytime in **settings**.
+
+To store your own words (in `verdure/lexicon.json` via the GitHub Contents API, no database or backend needed):
 
 1. Create a GitHub repo (private recommended; can be empty).
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) scoped only to that repo with **Contents: Read and write**.
 3. Open the **settings (gear)** icon in Verdure, enter `owner/repo` and the token (defaults: `verdure/lexicon.json`, `main`), and click **Save**.
 
-Credentials stay in your browser's `localStorage` — repeat step 3 on each device. Your first saved word creates the branch and file automatically.
+Credentials stay in your browser's `localStorage` — repeat step 3 on each device. Your own words stay separate from the default lexicon (and override duplicates), and your first saved word creates the branch and file automatically.
 
 ```bash
 git clone https://github.com/suu-b/verdure.git

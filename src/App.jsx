@@ -1,14 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { LuGithub, LuLayers, LuPlus, LuSearch, LuSettings } from 'react-icons/lu'
+import WelcomeModal from './components/WelcomeModal'
+import { mergeLexicons } from './data/words'
 import {
   clearConfig,
   commitNewWord,
+  fetchDefaultLexicon,
   fetchLexicon,
   isConfigComplete,
+  isSameAsDefaultRepo,
+  loadCachedPublicWords,
   loadCachedWords,
   loadConfig,
+  loadPreferences,
+  saveCachedPublicWords,
   saveCachedWords,
   saveConfig,
+  savePreferences,
 } from './lib/githubStorage'
 import AddWordView from './views/AddWordView'
 import LookupView from './views/LookupView'
@@ -19,11 +27,37 @@ import './App.css'
 function App() {
   const [mode, setMode] = useState('lookup')
   const [config, setConfig] = useState(() => loadConfig())
-  const [words, setWords] = useState(() => loadCachedWords() ?? [])
+  const [preferences, setPreferences] = useState(() => loadPreferences())
+  const [userWords, setUserWords] = useState(() => loadCachedWords() ?? [])
+  const [publicWords, setPublicWords] = useState(
+    () => loadCachedPublicWords() ?? [],
+  )
   const [syncStatus, setSyncStatus] = useState('')
   const [draftWord, setDraftWord] = useState('')
   const [addKey, setAddKey] = useState(0)
   const fileShaRef = useRef(null)
+
+  const usingDefaultOverlay =
+    preferences.includeDefaultLexicon && !isSameAsDefaultRepo(config)
+
+  useEffect(() => {
+    if (!usingDefaultOverlay) return
+
+    let cancelled = false
+    fetchDefaultLexicon()
+      .then((words) => {
+        if (cancelled) return
+        setPublicWords(words)
+        saveCachedPublicWords(words)
+      })
+      .catch(() => {
+        return
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [usingDefaultOverlay])
 
   useEffect(() => {
     if (!isConfigComplete(config)) return
@@ -34,10 +68,10 @@ function App() {
         if (cancelled) return
         fileShaRef.current = result.sha
         if (result.notFound) {
-          setSyncStatus('File not created yet - add a word to create it.')
+          setSyncStatus('File not created yet — add a word to create it.')
           return
         }
-        setWords(result.words)
+        setUserWords(result.words)
         saveCachedWords(result.words)
         setSyncStatus(
           `Synced ${result.words.length} ${result.words.length === 1 ? 'word' : 'words'}.`,
@@ -52,6 +86,11 @@ function App() {
       cancelled = true
     }
   }, [config])
+
+  const visibleWords = useMemo(() => {
+    if (!usingDefaultOverlay) return userWords
+    return mergeLexicons(userWords, publicWords)
+  }, [usingDefaultOverlay, userWords, publicWords])
 
   async function handleAddWord({
     word,
@@ -74,9 +113,9 @@ function App() {
       ...(comments ? { comments } : {}),
     }
 
-    const nextWords = [entry, ...words]
-    setWords(nextWords)
-    saveCachedWords(nextWords)
+    const nextUserWords = [entry, ...userWords]
+    setUserWords(nextUserWords)
+    saveCachedWords(nextUserWords)
     setDraftWord('')
 
     if (!isConfigComplete(config)) {
@@ -87,11 +126,11 @@ function App() {
       const committed = await commitNewWord(
         config,
         entry,
-        nextWords,
+        nextUserWords,
         fileShaRef.current,
       )
       fileShaRef.current = committed.sha
-      setWords(committed.words)
+      setUserWords(committed.words)
       saveCachedWords(committed.words)
       setSyncStatus(
         `Synced ${committed.words.length} ${committed.words.length === 1 ? 'word' : 'words'}.`,
@@ -116,6 +155,28 @@ function App() {
     setConfig(loadConfig())
     setSyncStatus('Disconnected — using local cache.')
   }
+
+  function handleToggleDefaultLexicon() {
+    setPreferences((prev) =>
+      savePreferences({
+        ...prev,
+        includeDefaultLexicon: !prev.includeDefaultLexicon,
+      }),
+    )
+  }
+
+  function handleDismissWelcome(includeDefaultLexicon) {
+    setPreferences((prev) =>
+      savePreferences({
+        ...prev,
+        includeDefaultLexicon,
+        hasSeenWelcome: true,
+      }),
+    )
+  }
+
+  const showWelcome =
+    !preferences.hasSeenWelcome && !isConfigComplete(config)
 
   function handleOpenAdd(word = '') {
     setDraftWord(word)
@@ -186,7 +247,7 @@ function App() {
 
       <main className="main-content">
         {mode === 'lookup' && (
-          <LookupView words={words} onNavigateToAdd={handleOpenAdd} />
+          <LookupView words={visibleWords} onNavigateToAdd={handleOpenAdd} />
         )}
         {mode === 'add' && (
           <AddWordView
@@ -197,7 +258,7 @@ function App() {
         )}
         {mode === 'quiz' && (
           <QuizView
-            words={words}
+            words={visibleWords}
             onReturnToLookup={() => setMode('lookup')}
           />
         )}
@@ -205,11 +266,20 @@ function App() {
           <SettingsView
             config={config}
             syncStatus={syncStatus}
+            includeDefaultLexicon={preferences.includeDefaultLexicon}
+            onToggleDefaultLexicon={handleToggleDefaultLexicon}
             onSaveConfig={handleSaveConfig}
             onDisconnect={handleDisconnect}
           />
         )}
       </main>
+
+      {showWelcome && (
+        <WelcomeModal
+          onExplore={() => handleDismissWelcome(true)}
+          onStartFresh={() => handleDismissWelcome(false)}
+        />
+      )}
     </div>
   )
 }

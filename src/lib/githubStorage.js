@@ -1,7 +1,16 @@
 const CONFIG_KEY = 'verdure.githubConfig'
 const CACHE_KEY = 'verdure.wordsCache'
+const PUBLIC_CACHE_KEY = 'verdure.publicWordsCache'
+const PREFS_KEY = 'verdure.preferences'
 const DEFAULT_BRANCH = 'main'
 const DEFAULT_PATH = 'verdure/lexicon.json'
+
+export const DEFAULT_LEXICON = {
+  repo: 'suu-b/shbhmt_archive',
+  branch: 'main',
+  path: 'verdure/lexicon.json',
+  rawUrl: 'https://raw.githubusercontent.com/suu-b/shbhmt_archive/main/verdure/lexicon.json',
+}
 
 function encodePath(path) {
   return path
@@ -65,6 +74,74 @@ export function normalizeConfig(raw) {
 
 export function isConfigComplete(config) {
   return Boolean(config && config.repo.includes('/') && config.token && config.path)
+}
+
+export function isSameAsDefaultRepo(config) {
+  if (!isConfigComplete(config)) return false
+  return (
+    config.repo.toLowerCase() === DEFAULT_LEXICON.repo.toLowerCase() &&
+    config.branch === DEFAULT_LEXICON.branch &&
+    config.path === DEFAULT_LEXICON.path
+  )
+}
+
+export function loadPreferences() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY)
+    if (!raw) {
+      return { includeDefaultLexicon: true, hasSeenWelcome: false }
+    }
+    const parsed = JSON.parse(raw)
+    return {
+      includeDefaultLexicon:
+        typeof parsed?.includeDefaultLexicon === 'boolean'
+          ? parsed.includeDefaultLexicon
+          : true,
+      hasSeenWelcome: Boolean(parsed?.hasSeenWelcome),
+    }
+  } catch {
+    return { includeDefaultLexicon: true, hasSeenWelcome: false }
+  }
+}
+
+export function savePreferences(prefs) {
+  const normalized = {
+    includeDefaultLexicon: Boolean(prefs?.includeDefaultLexicon),
+    hasSeenWelcome: Boolean(prefs?.hasSeenWelcome),
+  }
+  localStorage.setItem(PREFS_KEY, JSON.stringify(normalized))
+  return normalized
+}
+
+export function loadCachedPublicWords() {
+  try {
+    const raw = localStorage.getItem(PUBLIC_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+export function saveCachedPublicWords(words) {
+  try {
+    localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify(words))
+  } catch {
+    return
+  }
+}
+
+export async function fetchDefaultLexicon() {
+  const response = await fetch(DEFAULT_LEXICON.rawUrl, { method: 'GET' })
+  if (!response.ok) {
+    throw new Error(`Failed to load default lexicon (${response.status}).`)
+  }
+  const parsed = await response.json()
+  if (!Array.isArray(parsed)) {
+    throw new Error('Default lexicon must be a JSON array.')
+  }
+  return parsed
 }
 
 export function loadConfig() {

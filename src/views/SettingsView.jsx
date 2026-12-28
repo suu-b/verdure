@@ -8,7 +8,14 @@ function sanitizeRepo(value) {
     .replace(/\.git$/i, '')
 }
 
-function SettingsView({ config, syncStatus, onSaveConfig, onDisconnect }) {
+function SettingsView({
+  config,
+  syncStatus,
+  includeDefaultLexicon,
+  onToggleDefaultLexicon,
+  onSaveConfig,
+  onDisconnect,
+}) {
   const [form, setForm] = useState(config)
   const [showToken, setShowToken] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -53,6 +60,19 @@ function SettingsView({ config, syncStatus, onSaveConfig, onDisconnect }) {
 
   return (
     <section className="settings" aria-label="Storage settings">
+      <div className="pref-row">
+        <span className="field-label">Show default lexicon</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={includeDefaultLexicon}
+          className={`pref-toggle${includeDefaultLexicon ? ' is-on' : ''}`}
+          onClick={onToggleDefaultLexicon}
+        >
+          <span className="pref-toggle-thumb" />
+        </button>
+      </div>
+
       <form className="settings-form" onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="gh-repo" className="field-label">
