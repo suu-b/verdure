@@ -281,21 +281,19 @@ async function putLexicon(config, words, sha, commitMessage) {
   return { response, data }
 }
 
-export async function commitNewWord(config, entry, currentWords, currentSha) {
-  const message = `add: ${entry.word}`
-  const { response, data } = await putLexicon(config, currentWords, currentSha, message)
+async function commitLexicon(config, nextWords, currentSha, message, mergeLatest) {
+  const { response, data } = await putLexicon(config, nextWords, currentSha, message)
 
   if (response.ok) {
     return {
-      words: currentWords,
+      words: nextWords,
       sha: data?.content?.sha ?? currentSha,
     }
   }
 
   if (response.status === 409 || response.status === 422) {
     const latest = await fetchLexicon(config)
-    const alreadyExists = latest.words.some((item) => item.id === entry.id)
-    const merged = alreadyExists ? latest.words : [entry, ...latest.words]
+    const merged = mergeLatest(latest.words)
     const retry = await putLexicon(config, merged, latest.sha, message)
     if (!retry.response.ok) {
       throw new Error(parseErrorMessage(retry.response, retry.data))
@@ -307,4 +305,32 @@ export async function commitNewWord(config, entry, currentWords, currentSha) {
   }
 
   throw new Error(parseErrorMessage(response, data))
+}
+
+export async function commitNewWord(config, entry, currentWords, currentSha) {
+  return commitLexicon(
+    config,
+    currentWords,
+    currentSha,
+    `add: ${entry.word}`,
+    (latestWords) =>
+      latestWords.some((item) => item.id === entry.id)
+        ? latestWords
+        : [entry, ...latestWords],
+  )
+}
+
+export async function commitWordUpdate(config, entry, currentWords, currentSha) {
+  return commitLexicon(
+    config,
+    currentWords,
+    currentSha,
+    `edit: ${entry.word}`,
+    (latestWords) => {
+      const exists = latestWords.some((item) => item.id === entry.id)
+      return exists
+        ? latestWords.map((item) => (item.id === entry.id ? entry : item))
+        : [entry, ...latestWords]
+    },
+  )
 }

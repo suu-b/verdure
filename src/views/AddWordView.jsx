@@ -9,11 +9,29 @@ const EMPTY_FORM = {
   comments: '',
 }
 
-function AddWordView({ initialWord = '', onAddWord }) {
-  const [form, setForm] = useState(() => ({
-    ...EMPTY_FORM,
-    word: initialWord,
-  }))
+function AddWordView({
+  initialWord = '',
+  editingEntry = null,
+  onAddWord,
+  onUpdateWord,
+  onCancel,
+}) {
+  const isEditing = Boolean(editingEntry)
+  const [form, setForm] = useState(() =>
+    editingEntry
+      ? {
+          word: editingEntry.word ?? '',
+          figureOfSpeech: editingEntry.figureOfSpeech ?? '',
+          meaning: editingEntry.meaning ?? '',
+          usage: editingEntry.usage ?? '',
+          source: editingEntry.source ?? '',
+          comments: editingEntry.comments ?? '',
+        }
+      : {
+          ...EMPTY_FORM,
+          word: initialWord,
+        },
+  )
   const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const wordRef = useRef(null)
@@ -31,17 +49,29 @@ function AddWordView({ initialWord = '', onAddWord }) {
       return
     }
 
+    const payload = {
+      word: trimmedWord,
+      figureOfSpeech: form.figureOfSpeech.trim() || 'noun',
+      meaning: form.meaning.trim(),
+      usage: form.usage.trim(),
+      source: form.source.trim(),
+      comments: form.comments.trim(),
+    }
+
     setIsSaving(true)
-    setStatusMessage(`Saving “${trimmedWord}”…`)
+    setStatusMessage(
+      isEditing ? `Updating “${trimmedWord}”…` : `Saving “${trimmedWord}”…`,
+    )
     try {
-      const result = await onAddWord({
-        word: trimmedWord,
-        figureOfSpeech: form.figureOfSpeech.trim() || 'noun',
-        meaning: form.meaning.trim(),
-        usage: form.usage.trim(),
-        source: form.source.trim(),
-        comments: form.comments.trim(),
-      })
+      if (isEditing) {
+        const result = await onUpdateWord(editingEntry.id, payload)
+        if (result.error) {
+          setStatusMessage(`Updated locally — ${result.error}`)
+        }
+        return
+      }
+
+      const result = await onAddWord(payload)
 
       if (result.error) {
         setStatusMessage(`Saved locally — ${result.error}`)
@@ -67,7 +97,10 @@ function AddWordView({ initialWord = '', onAddWord }) {
   const hasContent = Object.values(form).some((value) => value.trim())
 
   return (
-    <section className="add-word" aria-label="Add word">
+    <section
+      className="add-word"
+      aria-label={isEditing ? 'Edit word' : 'Add word'}
+    >
       <form className="add-word-form" onSubmit={handleSubmit}>
         <div className="field-row">
           <div className="field">
@@ -84,7 +117,7 @@ function AddWordView({ initialWord = '', onAddWord }) {
               placeholder="e.g. Verdure"
               autoComplete="off"
               spellCheck="false"
-              autoFocus={!initialWord}
+              autoFocus={isEditing || !initialWord}
             />
           </div>
 
@@ -102,7 +135,7 @@ function AddWordView({ initialWord = '', onAddWord }) {
               }
               placeholder="noun, verb, adj."
               autoComplete="off"
-              autoFocus={Boolean(initialWord)}
+              autoFocus={!isEditing && Boolean(initialWord)}
             />
           </div>
         </div>
@@ -171,14 +204,24 @@ function AddWordView({ initialWord = '', onAddWord }) {
             {statusMessage}
           </span>
           <div className="add-word-actions">
-            {hasContent && (
+            {isEditing ? (
               <button
                 type="button"
                 className="text-action"
-                onClick={handleReset}
+                onClick={onCancel}
               >
-                Clear
+                Cancel
               </button>
+            ) : (
+              hasContent && (
+                <button
+                  type="button"
+                  className="text-action"
+                  onClick={handleReset}
+                >
+                  Clear
+                </button>
+              )
             )}
             <button
               type="submit"

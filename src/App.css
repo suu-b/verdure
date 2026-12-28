@@ -224,6 +224,13 @@
   overflow-wrap: break-word;
 }
 
+.entry-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .entry-word {
   margin: 0;
   font-family: var(--serif);
@@ -233,6 +240,29 @@
   line-height: 1.1;
   color: var(--dark);
   overflow-wrap: anywhere;
+}
+
+.entry-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 6px;
+  border-radius: 6px;
+  color: var(--mid);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.entry-edit-btn:hover {
+  color: var(--dark);
+}
+
+.entry-edit-btn:focus-visible {
+  outline: 2px solid var(--dark);
+  outline-offset: 2px;
 }
 
 .entry-pos {

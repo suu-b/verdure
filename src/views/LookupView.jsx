@@ -8,11 +8,14 @@ function getCambridgeUrl(word) {
   return `https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(word.trim().toLowerCase())}`
 }
 
-function LookupView({ words, onNavigateToAdd }) {
+function LookupView({
+  words,
+  selectedId,
+  onSelectId,
+  onNavigateToAdd,
+  onEditWord,
+}) {
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState(
-    () => sortWordsAlphabetically(words)[0]?.id ?? null,
-  )
   const inputRef = useRef(null)
 
   const trimmedQuery = query.trim()
@@ -42,7 +45,7 @@ function LookupView({ words, onNavigateToAdd }) {
   }, [])
 
   function handleSelectEntry(entry) {
-    setSelectedId(entry.id)
+    onSelectId(entry.id)
   }
 
   function handleClear() {
@@ -67,7 +70,7 @@ function LookupView({ words, onNavigateToAdd }) {
             activeId={activeEntry?.id ?? null}
             onSelect={handleSelectEntry}
           />
-          {activeEntry && <WordEntry entry={activeEntry} />}
+          {activeEntry && <WordEntry entry={activeEntry} onEdit={onEditWord} />}
         </div>
       ) : !trimmedQuery ? (
         <div className="empty-lexicon" role="status">

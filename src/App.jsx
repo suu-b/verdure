@@ -5,6 +5,7 @@ import { mergeLexicons } from './data/words'
 import {
   clearConfig,
   commitNewWord,
+  commitWordUpdate,
   fetchDefaultLexicon,
   fetchLexicon,
   isConfigComplete,
@@ -34,6 +35,8 @@ function App() {
   )
   const [syncStatus, setSyncStatus] = useState('')
   const [draftWord, setDraftWord] = useState('')
+  const [editingEntry, setEditingEntry] = useState(null)
+  const [selectedWordId, setSelectedWordId] = useState(null)
   const [addKey, setAddKey] = useState(0)
   const fileShaRef = useRef(null)
 
@@ -116,6 +119,7 @@ function App() {
     const nextUserWords = [entry, ...userWords]
     setUserWords(nextUserWords)
     saveCachedWords(nextUserWords)
+    setSelectedWordId(entry.id)
     setDraftWord('')
 
     if (!isConfigComplete(config)) {
@@ -178,7 +182,75 @@ function App() {
   const showWelcome =
     !preferences.hasSeenWelcome && !isConfigComplete(config)
 
+  async function handleUpdateWord(
+    id,
+    { word, figureOfSpeech, meaning, usage, source, comments },
+  ) {
+    const normalized = word.trim()
+    const capitalized =
+      normalized.charAt(0).toUpperCase() + normalized.slice(1)
+    const updatedEntry = {
+      id,
+      word: capitalized,
+      figureOfSpeech,
+      meaning,
+      usage,
+      source,
+      ...(comments ? { comments } : {}),
+    }
+
+    const existsInUserWords = userWords.some((item) => item.id === id)
+    const nextUserWords = existsInUserWords
+      ? userWords.map((item) => (item.id === id ? updatedEntry : item))
+      : [updatedEntry, ...userWords]
+
+    setUserWords(nextUserWords)
+    saveCachedWords(nextUserWords)
+    setSelectedWordId(updatedEntry.id)
+
+    if (!isConfigComplete(config)) {
+      setEditingEntry(null)
+      setMode('lookup')
+      return { entry: updatedEntry, synced: false, error: null }
+    }
+
+    try {
+      const committed = await commitWordUpdate(
+        config,
+        updatedEntry,
+        nextUserWords,
+        fileShaRef.current,
+      )
+      fileShaRef.current = committed.sha
+      setUserWords(committed.words)
+      saveCachedWords(committed.words)
+      setSyncStatus(
+        `Synced ${committed.words.length} ${committed.words.length === 1 ? 'word' : 'words'}.`,
+      )
+      setEditingEntry(null)
+      setMode('lookup')
+      return { entry: updatedEntry, synced: true, error: null }
+    } catch (error) {
+      setSyncStatus(error.message)
+      return { entry: updatedEntry, synced: false, error: error.message }
+    }
+  }
+
+  function handleEditWord(entry) {
+    setEditingEntry(entry)
+    setDraftWord('')
+    setSelectedWordId(entry.id)
+    setAddKey((prev) => prev + 1)
+    setMode('add')
+  }
+
+  function handleCancelEdit() {
+    setEditingEntry(null)
+    setMode('lookup')
+  }
+
   function handleOpenAdd(word = '') {
+    setEditingEntry(null)
     setDraftWord(word)
     setAddKey((prev) => prev + 1)
     setMode('add')
@@ -247,13 +319,22 @@ function App() {
 
       <main className="main-content">
         {mode === 'lookup' && (
-          <LookupView words={visibleWords} onNavigateToAdd={handleOpenAdd} />
+          <LookupView
+            words={visibleWords}
+            selectedId={selectedWordId}
+            onSelectId={setSelectedWordId}
+            onNavigateToAdd={handleOpenAdd}
+            onEditWord={handleEditWord}
+          />
         )}
         {mode === 'add' && (
           <AddWordView
             key={addKey}
             initialWord={draftWord}
+            editingEntry={editingEntry}
             onAddWord={handleAddWord}
+            onUpdateWord={handleUpdateWord}
+            onCancel={handleCancelEdit}
           />
         )}
         {mode === 'quiz' && (
