@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LuGithub, LuLayers, LuPlus, LuSearch, LuSettings } from 'react-icons/lu'
 import ConfirmModal from './components/ConfirmModal'
 import WelcomeModal from './components/WelcomeModal'
-import { getEntrySenses, mergeLexicons } from './data/words'
+import { applyBulkImport, getEntrySenses, mergeLexicons } from './data/words'
 import {
   clearConfig,
+  commitBulkImport,
   commitNewWord,
   commitWordDelete,
   commitWordUpdate,
@@ -140,6 +141,56 @@ function App() {
     } catch (error) {
       setSyncStatus(error.message)
       return { entry, synced: false, error: error.message }
+    }
+  }
+
+  async function handleImportWords(rawEntries, duplicateMode) {
+    const imported = applyBulkImport(userWords, rawEntries, duplicateMode)
+    const { words: nextUserWords, added, overwritten, skipped, invalid } =
+      imported
+
+    if (added + overwritten === 0) {
+      return { added, overwritten, skipped, invalid, synced: false, error: null }
+    }
+
+    setUserWords(nextUserWords)
+    saveCachedWords(nextUserWords)
+
+    if (!isConfigComplete(config)) {
+      return { added, overwritten, skipped, invalid, synced: false, error: null }
+    }
+
+    const summaryParts = []
+    if (added > 0) summaryParts.push(`${added} added`)
+    if (overwritten > 0) summaryParts.push(`${overwritten} updated`)
+    const summary = summaryParts.join(', ')
+
+    try {
+      const committed = await commitBulkImport(
+        config,
+        nextUserWords,
+        fileShaRef.current,
+        rawEntries,
+        duplicateMode,
+        summary,
+      )
+      fileShaRef.current = committed.sha
+      setUserWords(committed.words)
+      saveCachedWords(committed.words)
+      setSyncStatus(
+        `Synced ${committed.words.length} ${committed.words.length === 1 ? 'word' : 'words'}.`,
+      )
+      return { added, overwritten, skipped, invalid, synced: true, error: null }
+    } catch (error) {
+      setSyncStatus(error.message)
+      return {
+        added,
+        overwritten,
+        skipped,
+        invalid,
+        synced: false,
+        error: error.message,
+      }
     }
   }
 
@@ -425,11 +476,13 @@ function App() {
         {mode === 'settings' && (
           <SettingsView
             config={config}
+            userWords={userWords}
             syncStatus={syncStatus}
             includeDefaultLexicon={preferences.includeDefaultLexicon}
             onToggleDefaultLexicon={handleToggleDefaultLexicon}
             onSaveConfig={handleSaveConfig}
             onDisconnect={handleDisconnect}
+            onImportWords={handleImportWords}
           />
         )}
       </main>

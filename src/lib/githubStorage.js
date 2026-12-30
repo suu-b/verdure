@@ -1,3 +1,5 @@
+import { applyBulkImport } from '../data/words'
+
 const CONFIG_KEY = 'verdure.githubConfig'
 const CACHE_KEY = 'verdure.wordsCache'
 const PUBLIC_CACHE_KEY = 'verdure.publicWordsCache'
@@ -347,5 +349,23 @@ export async function commitWordDelete(
     currentSha,
     `delete: ${entry.word}`,
     (latestWords) => latestWords.filter((item) => item.id !== entry.id),
+  )
+}
+
+export async function commitBulkImport(
+  config,
+  nextWords,
+  currentSha,
+  rawEntries,
+  duplicateMode,
+  summary,
+) {
+  return commitLexicon(
+    config,
+    nextWords,
+    currentSha,
+    `import: ${summary}`,
+    (latestWords) =>
+      applyBulkImport(latestWords, rawEntries, duplicateMode).words,
   )
 }

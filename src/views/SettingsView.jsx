@@ -1,5 +1,21 @@
-import { useState } from 'react'
-import { LuEye, LuEyeOff } from 'react-icons/lu'
+import { useMemo, useRef, useState } from 'react'
+import { LuEye, LuEyeOff, LuUpload, LuX } from 'react-icons/lu'
+import { applyBulkImport } from '../data/words'
+
+const FORMAT_EXAMPLE = `[
+  {
+    "word": "Verdure",
+    "senses": [
+      {
+        "figureOfSpeech": "noun",
+        "meaning": "Lush green vegetation.",
+        "usage": "The hillside returned to verdure.",
+        "source": "A novel",
+        "comments": "optional"
+      }
+    ]
+  }
+]`
 
 function sanitizeRepo(value) {
   return value
@@ -8,18 +24,42 @@ function sanitizeRepo(value) {
     .replace(/\.git$/i, '')
 }
 
+function formatImportSummary({ added, overwritten, skipped, invalid }) {
+  const parts = []
+  if (added > 0) parts.push(`${added} new`)
+  if (overwritten > 0) parts.push(`${overwritten} overwritten`)
+  if (skipped > 0) parts.push(`${skipped} skipped`)
+  if (invalid > 0) parts.push(`${invalid} invalid`)
+  return parts.length > 0 ? parts.join(' · ') : 'No entries found'
+}
+
 function SettingsView({
   config,
+  userWords,
   syncStatus,
   includeDefaultLexicon,
   onToggleDefaultLexicon,
   onSaveConfig,
   onDisconnect,
+  onImportWords,
 }) {
   const [form, setForm] = useState(config)
   const [showToken, setShowToken] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [localError, setLocalError] = useState('')
+
+  const [duplicateMode, setDuplicateMode] = useState('skip')
+  const [selectedFile, setSelectedFile] = useState(null)
+  const [parsedEntries, setParsedEntries] = useState(null)
+  const [importStatus, setImportStatus] = useState('')
+  const [importError, setImportError] = useState('')
+  const [isImporting, setIsImporting] = useState(false)
+  const fileInputRef = useRef(null)
+
+  const preview = useMemo(() => {
+    if (!parsedEntries) return null
+    return applyBulkImport(userWords, parsedEntries, duplicateMode)
+  }, [userWords, parsedEntries, duplicateMode])
 
   function handleChange(field, value) {
     const nextValue = field === 'repo' ? sanitizeRepo(value) : value
@@ -55,8 +95,69 @@ function SettingsView({
     }
   }
 
+  function handleClearFile() {
+    setSelectedFile(null)
+    setParsedEntries(null)
+    setImportError('')
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
+  async function handleFileChange(event) {
+    const file = event.target.files?.[0]
+    setImportStatus('')
+    setImportError('')
+    if (!file) {
+      handleClearFile()
+      return
+    }
+
+    setSelectedFile(file.name)
+    try {
+      const text = await file.text()
+      const data = JSON.parse(text)
+      if (!Array.isArray(data)) {
+        setParsedEntries(null)
+        setImportError('JSON file must contain an array of word entries.')
+        return
+      }
+      setParsedEntries(data)
+    } catch {
+      setParsedEntries(null)
+      setImportError('Could not parse JSON file.')
+    }
+  }
+
+  async function handleImport() {
+    if (!parsedEntries || !preview || isImporting) return
+    const totalChanged = preview.added + preview.overwritten
+    if (totalChanged === 0) return
+
+    setIsImporting(true)
+    setImportError('')
+    setImportStatus('Importing…')
+    try {
+      const result = await onImportWords(parsedEntries, duplicateMode)
+      const summary = formatImportSummary(result)
+      if (result.error) {
+        setImportStatus(`Imported locally (${summary}) — ${result.error}`)
+      } else if (result.synced) {
+        setImportStatus(`Imported & pushed · ${summary}`)
+      } else {
+        setImportStatus(`Imported locally · ${summary}`)
+      }
+      handleClearFile()
+    } finally {
+      setIsImporting(false)
+    }
+  }
+
   const isConnected = Boolean(config.repo && config.token)
   const statusText = localError || syncStatus
+  const canImport =
+    Boolean(preview) && preview.added + preview.overwritten > 0 && !isImporting
+  const importNote = importError || (preview ? formatImportSummary(preview) : importStatus)
 
   return (
     <section className="settings" aria-label="Storage settings">
@@ -187,6 +288,87 @@ function SettingsView({
           </div>
         </div>
       </form>
+
+      <div className="import-section">
+        <div className="import-head">
+          <span className="field-label">Import JSON</span>
+          <div
+            className="dup-toggle"
+            role="group"
+            aria-label="Duplicate word handling"
+          >
+            <button
+              type="button"
+              className={`dup-btn${duplicateMode === 'skip' ? ' is-active' : ''}`}
+              onClick={() => setDuplicateMode('skip')}
+              aria-pressed={duplicateMode === 'skip'}
+            >
+              Skip
+            </button>
+            <span className="dup-sep" aria-hidden="true">
+              /
+            </span>
+            <button
+              type="button"
+              className={`dup-btn${duplicateMode === 'overwrite' ? ' is-active' : ''}`}
+              onClick={() => setDuplicateMode('overwrite')}
+              aria-pressed={duplicateMode === 'overwrite'}
+            >
+              Overwrite
+            </button>
+          </div>
+        </div>
+
+        <div className="file-picker">
+          <input
+            ref={fileInputRef}
+            id="import-json-file"
+            type="file"
+            accept=".json,application/json"
+            className="sr-only"
+            onChange={handleFileChange}
+          />
+          <label htmlFor="import-json-file" className="file-picker-label">
+            <LuUpload size={15} aria-hidden="true" />
+            <span>{selectedFile || 'Choose .json file'}</span>
+          </label>
+          {selectedFile && (
+            <button
+              type="button"
+              className="compound-action"
+              onClick={handleClearFile}
+              aria-label="Clear selected file"
+              title="Clear"
+            >
+              <LuX size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="add-word-footer">
+          <span className="add-saved-note" role="status" aria-live="polite">
+            {importNote}
+          </span>
+          <div className="add-word-actions">
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={handleImport}
+              disabled={!canImport}
+            >
+              {isImporting ? 'Importing…' : 'Import'}
+            </button>
+          </div>
+        </div>
+
+        <details className="format-hint">
+          <summary className="format-hint-summary">Expected format</summary>
+          <pre className="format-hint-code">{FORMAT_EXAMPLE}</pre>
+          <p className="settings-note">
+            Flat entries without <code>senses</code> also work.
+          </p>
+        </details>
+      </div>
     </section>
   )
 }

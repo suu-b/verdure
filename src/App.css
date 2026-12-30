@@ -599,6 +599,124 @@
   color: var(--mid);
 }
 
+.import-section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--mid-light);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.import-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dup-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dup-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 0.85rem;
+  color: var(--mid);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.dup-btn:hover,
+.dup-btn.is-active {
+  color: var(--dark);
+}
+
+.dup-btn.is-active {
+  font-weight: 600;
+}
+
+.dup-btn:focus-visible {
+  outline: 2px solid var(--dark);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.dup-sep {
+  color: var(--mid);
+  font-size: 0.82rem;
+}
+
+.file-picker {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.16);
+  transition: background-color 0.15s ease;
+}
+
+.file-picker:hover,
+.file-picker:focus-within {
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.file-picker-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  color: var(--mid-dark);
+  font-size: 1rem;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.file-picker-label span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.format-hint {
+  margin-top: 2px;
+}
+
+.format-hint-summary {
+  font-size: 0.85rem;
+  color: var(--mid);
+  cursor: pointer;
+  width: fit-content;
+  transition: color 0.15s ease;
+}
+
+.format-hint-summary:hover {
+  color: var(--mid-dark);
+}
+
+.format-hint-summary:focus-visible {
+  outline: 2px solid var(--dark);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.format-hint-code {
+  margin: 10px 0 8px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.16);
+  color: var(--mid-dark);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
 .add-word-footer {
   margin-top: 6px;
   display: flex;
